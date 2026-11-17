@@ -286,6 +286,31 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
 .ci-msg.ok{color:var(--green)}
 .ci-msg.bad{color:var(--red)}
 
+/* ---------- post-game check-in (Nov 2026) ---------- */
+.pg-tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;
+  color:var(--green);background:rgba(0,131,72,.14);border:1px solid rgba(0,131,72,.4);border-radius:5px;
+  padding:3px 7px;margin-bottom:6px}
+.pg-inj{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:12px 12px 4px;margin-top:10px}
+.pg-inj-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.pg-inj-title{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--offwhite-mid)}
+.pg-inj-x{background:none;border:0;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline;padding:2px}
+.pg-inj .ci-row{margin-bottom:13px}
+.pg-inj .ci-opt{background:var(--card2)}
+.pg-inj .ci-opt.sel{background:var(--green);border-color:var(--green);color:#fff}
+.pg-select{width:100%;background:var(--card2);border:1px solid var(--border);color:var(--offwhite);
+  border-radius:8px;padding:10px;font:inherit;font-size:14px;-webkit-appearance:none;appearance:none}
+.pg-select:focus{outline:none;border-color:var(--green)}
+.pg-chips{display:flex;flex-wrap:wrap;gap:6px}
+.pg-chips .ci-opt{padding:7px 10px;font-size:12px;width:auto}
+.pg-sides{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pg-sides .ci-opt,.pg-mech .ci-opt{padding:9px 0;font-size:12.5px}
+.pg-mech{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.pg-inj .ci-note{min-height:0;height:44px;margin-top:7px;background:var(--card2);font-size:13px}
+.pg-add{width:100%;background:none;border:1px dashed var(--border);color:var(--offwhite-mid);border-radius:10px;
+  padding:11px;margin-top:10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.pg-add:hover{border-color:var(--green);color:var(--offwhite)}
+.pg-missing{border-color:var(--red)!important}
+
 
 /* History row */
 .w-history{padding:10px 18px;display:flex;align-items:center;gap:14px}
@@ -1115,6 +1140,7 @@ async function loadPortal(){
     renderGamesPreview(gamesPreview);
     loadShootingMedals(player);
     loadTreatmentBookings();
+    loadPostGameReady();
   }catch(e){
     console.error("player tab fetch failed:",player.tab,e);
     showError("Could not load data for "+player.name+". Check that a tab named \u201c"+player.tab+"\u201d exists in the Google Sheet.");
@@ -1145,8 +1171,18 @@ function render(rows,player){
     parseFloat(val(rows,"stress")||4),
     parseFloat(val(rows,"energy")||3)
   ];
+  /* once they've checked in today, show today's own answers. A post-game
+     check-in only asks three of the six, so the others show as "–" rather
+     than yesterday's figures passing for today's. */
+  const todays=LOG_ENTRIES.filter(e=>e.date===todayISO());
+  if(todays.length){
+    const t=todays[todays.length-1].scores;   /* METRICS order */
+    const by={}; METRICS.forEach((m,i)=>by[m]=t[i]||0);
+    ["sleep_quality","soreness","mood","sleep_duration","stress","energy"].forEach((m,i)=>{scores[i]=by[m];});
+  }
   const trt=val(rows,"treatment").toLowerCase()==="yes";
-  const avg=scores.reduce((a,b)=>a+b,0)/scores.length;
+  const answered=scores.filter(n=>n>0);
+  const avg=answered.length?answered.reduce((a,b)=>a+b,0)/answered.length:3;
   const today=new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
   document.getElementById("w-date").textContent=today+" · Latest Check-in";
   document.getElementById("w-dot").className="w-dot "+dotClass(avg);
@@ -1158,7 +1194,7 @@ function render(rows,player){
     const s=scores[i];
     return `<div class="w-score-col">
       <div class="w-score-label">${lbl}</div>
-      <div class="w-score-val ${scClass(s)}">${s}<span class="w-score-max">/ 5</span></div>
+      <div class="w-score-val ${s>0?scClass(s):""}">${s>0?s:"–"}<span class="w-score-max">/ 5</span></div>
     </div>`;
   }).join("");
 
@@ -1240,11 +1276,24 @@ function pick(btn){
   for(var i=0;i<group.length;i++) group[i].classList.remove("sel");
   btn.classList.add("sel");
   if(k === "treatment") renderTrtSlots();
+  if(k === "pg_injury") pgRenderInjuries();
+  pgClearMsg();
+}
+/* an answer clears a "Still to answer" warning that's now out of date */
+function pgClearMsg(){
+  var m = document.getElementById("ci-msg");
+  if(m && m.className.indexOf("bad") >= 0){ m.textContent = ""; m.className = "ci-msg"; }
 }
 
-function openCheckIn(){
+async function openCheckIn(){
+  /* the day after a game it's the post-game check-in, once the endpoint
+     can store it (PG.ready) — otherwise the normal daily one */
+  if(postGameInfo()) await loadPostGameReady();
+  setCheckInMode(PG.ready && postGameInfo() ? "post" : "daily");
   var d = new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
-  document.getElementById("ci-for").textContent = (window.PLAYER_NAME||"") + " · " + d;
+  var g = CI_MODE === "post" ? postGameInfo() : null;
+  document.getElementById("ci-for").textContent = (window.PLAYER_NAME||"") + " · " + d +
+    (g ? " · after " + g.title : "");
   document.getElementById("ci-overlay").classList.add("show");
   document.body.style.overflow = "hidden";
   /* fresh list of taken slots every time the sheet opens */
@@ -1261,7 +1310,8 @@ async function submitCheckIn(){
   var msg = document.getElementById("ci-msg");
   var btn = document.getElementById("ci-submit");
 
-  var missing = METRICS.filter(function(k){ return !CI[k]; });
+  var missing = (CI_MODE === "post" ? PG_METRICS : METRICS).filter(function(k){ return !CI[k]; });
+  if(CI_MODE === "post" && !CI.pg_injury) missing.push("pg_injury");
   if(missing.length){
     msg.className = "ci-msg bad";
     msg.textContent = "Still to answer: " + missing.length + " question" + (missing.length>1?"s":"");
@@ -1271,6 +1321,15 @@ async function submitCheckIn(){
     msg.className = "ci-msg bad";
     msg.textContent = "Check-in isn't switched on yet — ask your coach.";
     return;
+  }
+  if(CI_MODE === "post" && CI.pg_injury === "Yes"){
+    var gap = pgFirstGap();
+    if(gap){
+      msg.className = "ci-msg bad";
+      msg.textContent = gap.text;
+      if(gap.el && gap.el.scrollIntoView) gap.el.scrollIntoView({behavior:"smooth", block:"center"});
+      return;
+    }
   }
   var wantsTrt = CI.treatment === "Yes";
   if(wantsTrt && TRT.ready){
@@ -1296,7 +1355,18 @@ async function submitCheckIn(){
   };
   /* only sent once the endpoint can store it (TRT.ready) */
   if(TRT.ready) payload.treatment_time = wantsTrt ? (CI.treatment_time || "") : "";
-  METRICS.forEach(function(k){ payload[k] = CI[k]; });
+  if(CI_MODE === "post"){
+    var g = postGameInfo();
+    payload.type = "post_game";
+    payload.game = g ? g.title : "";
+    payload.soreness  = CI.pg_soreness;
+    payload.tiredness = CI.pg_tiredness;
+    payload.mood      = CI.pg_mood;
+    payload.injury    = CI.pg_injury;
+    payload.injuries  = CI.pg_injury === "Yes" ? pgPayload() : [];
+  }else{
+    METRICS.forEach(function(k){ payload[k] = CI[k]; });
+  }
 
   try{
     /* text/plain keeps this a "simple" request so the browser skips the
@@ -1321,11 +1391,12 @@ async function submitCheckIn(){
     if(!out.ok) throw new Error(out.error || "save failed");
     if(TRT.ready) TRT.mine = out.treatment_time || "";
 
-    msg.className = "ci-msg ok"; msg.textContent = "Saved. Thanks!";
+    msg.className = "ci-msg ok"; msg.textContent = CI_MODE === "post" ? "Saved. The staff can see it now — thanks!" : "Saved. Thanks!";
     btn.textContent = "Saved";
     setTimeout(function(){
       closeCheckIn();
       btn.disabled = false; btn.textContent = "Submit check-in"; msg.textContent = "";
+      if(CI_MODE === "post"){ PGI = []; }
       loadPortal();
     }, 900);
 
@@ -1335,6 +1406,177 @@ async function submitCheckIn(){
     msg.className = "ci-msg bad";
     msg.textContent = "Could not save — check your signal and try again.";
   }
+}
+
+/* ============================================================
+   POST-GAME CHECK-IN (Nov 2026)
+   The day after a Game on the (player-visible) schedule, the check-in
+   sheet swaps the six daily questions for a post-game set: muscle
+   soreness, tiredness & sleep and mood (1-5, 5 always the good end,
+   same as the daily ones), then any injuries — where, which side,
+   how bad (1-5, 5 = severe), how it happened, what it stops them
+   doing, symptoms. Treatment booking and the note stay as they are.
+
+   Posts type:"post_game" (PostGame.gs on the endpoint), which saves
+   the three scores as a normal WELLNESS LOG row — so "checked in
+   today", the reminder, treatment slots and the trend all just work —
+   plus the injury report in POST-GAME LOG for the staff. Players
+   don't see their injury report on the portal; the hubs do.
+
+   Until the endpoint lists "post_game" in its health check, PG.ready
+   stays false and the day after a game is an ordinary check-in, so
+   nothing is ever sent somewhere it can't be stored.
+   ============================================================ */
+var PG = { ready:false, loading:null };
+var CI_MODE = "daily";
+var PG_METRICS = ["pg_soreness","pg_tiredness","pg_mood"];
+var PG_AREAS = ["Head / face","Neck","Shoulder","Upper arm","Elbow","Forearm","Wrist / hand","Fingers / thumb",
+                "Chest / ribs","Upper back","Lower back","Abdomen","Hip / groin","Glute","Hamstring","Quad / thigh",
+                "Knee","Shin","Calf","Achilles","Ankle","Foot / toes","Other"];
+var PG_SIDES = ["Left","Right","Both","Centre"];
+var PG_MECH  = ["Contact","Non-contact","Gradual / overuse","Not sure"];
+var PG_LIMITS = ["Nothing — can do everything","Running","Jumping","Landing","Cutting / changing direction",
+                 "Sprinting","Shooting","Walking","Stairs","Lifting","Sleeping"];
+var PG_SYMPTOMS = ["Pain","Swelling","Stiffness","Bruising","Weakness","Giving way",
+                   "Clicking / locking","Pins & needles / numbness","Tightness"];
+var PGI = [];   /* the injuries being filled in: {area, side, severity, mechanism, how, lim:[], limText, sym:[], symText} */
+
+function pgEsc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+
+/* yesterday's game (player-visible schedule) -> {title}, else null */
+function postGameInfo(){
+  if(!SCHEDULE || !SCHEDULE.length) return null;
+  var y = addDaysISO(todayISO(), -1);
+  var g = SCHEDULE.filter(function(e){
+    return e.iso === y && /game/i.test(e.cat) && !/^(start|end) of/i.test(String(e.title||"").trim());
+  });
+  if(!g.length) return null;
+  return { title: String(g[g.length-1].title||"").trim() || "the game" };
+}
+
+/* is PostGame.gs live? asked once, and only the day after a game */
+function loadPostGameReady(){
+  if(PG.loading || !postGameInfo() || CHECKIN_ENDPOINT.indexOf("http") !== 0) return PG.loading;
+  PG.loading = fetch(CHECKIN_ENDPOINT + "?t=" + Date.now()).then(function(r){ return r.json(); })
+    .then(function(out){ PG.ready = !!(out && out.accepts && out.accepts.indexOf("post_game") >= 0); })
+    .catch(function(e){ console.warn("post-game check-in unavailable:", e); })
+    .then(function(){ renderCheckInState(); });
+  return PG.loading;
+}
+
+function setCheckInMode(mode){
+  CI_MODE = mode;
+  var post = mode === "post";
+  document.getElementById("ci-daily").style.display = post ? "none" : "";
+  document.getElementById("ci-post").style.display  = post ? "" : "none";
+  document.getElementById("pg-tag").style.display   = post ? "" : "none";
+  document.getElementById("ci-title").textContent   = post ? "Post-game check-in" : "Daily check-in";
+  document.getElementById("ci-note").placeholder = post
+    ? "Rolled my ankle late in the 4th, felt fine after strapping..."
+    : "Tight left calf, slept badly before the flight...";
+  if(post) pgRenderInjuries();
+}
+
+function pgNew(){ return { area:"", side:"", severity:"", mechanism:"", how:"", lim:[], limText:"", sym:[], symText:"" }; }
+
+function pgOpts(list, i, field, cur, wrap){
+  return '<div class="' + wrap + '">' + list.map(function(v){
+    return '<button type="button" class="ci-opt' + (cur === v ? ' sel' : '') + '" onclick="pgSet(' + i + ',\'' + field +
+           '\',this.dataset.v)" data-v="' + pgEsc(v) + '">' + pgEsc(v) + '</button>';
+  }).join("") + '</div>';
+}
+function pgChips(list, i, field, cur){
+  return '<div class="pg-chips">' + list.map(function(v){
+    return '<button type="button" class="ci-opt' + (cur.indexOf(v) >= 0 ? ' sel' : '') + '" onclick="pgToggle(' + i + ',\'' + field +
+           '\',this.dataset.v)" data-v="' + pgEsc(v) + '">' + pgEsc(v) + '</button>';
+  }).join("") + '</div>';
+}
+
+function pgRenderInjuries(){
+  var box = document.getElementById("pg-injuries");
+  if(!box) return;
+  if(CI.pg_injury !== "Yes"){ box.innerHTML = ""; return; }
+  if(!PGI.length) PGI.push(pgNew());
+  box.innerHTML = PGI.map(function(x, i){
+    var sev = [1,2,3,4,5].map(function(n){
+      return '<button type="button" class="ci-opt' + (String(x.severity) === String(n) ? ' sel' : '') +
+             '" onclick="pgSet(' + i + ',\'severity\',\'' + n + '\')">' + n + '</button>';
+    }).join("");
+    return '<div class="pg-inj" id="pg-inj-' + i + '">' +
+      '<div class="pg-inj-head"><div class="pg-inj-title">Injury ' + (PGI.length > 1 ? (i+1) : "") + '</div>' +
+        (PGI.length > 1 ? '<button type="button" class="pg-inj-x" onclick="pgRemove(' + i + ')">Remove</button>' : '') + '</div>' +
+      '<div class="ci-row" id="pg-' + i + '-area"><div class="ci-q">Where?</div>' +
+        '<select class="pg-select" onchange="pgSet(' + i + ',\'area\',this.value,true)">' +
+        '<option value="">Choose the body part…</option>' +
+        PG_AREAS.map(function(a){ return '<option' + (x.area === a ? ' selected' : '') + '>' + pgEsc(a) + '</option>'; }).join("") +
+        '</select></div>' +
+      '<div class="ci-row" id="pg-' + i + '-side"><div class="ci-q">Which side?</div>' + pgOpts(PG_SIDES, i, "side", x.side, "pg-sides") + '</div>' +
+      '<div class="ci-row" id="pg-' + i + '-severity"><div class="ci-q">How bad is it?</div>' +
+        '<div class="ci-hint">For injuries, 5 is the worst</div>' +
+        '<div class="ci-opts">' + sev + '</div><div class="ci-ends"><span>1 · Minor niggle</span><span>5 · Severe</span></div></div>' +
+      '<div class="ci-row" id="pg-' + i + '-mechanism"><div class="ci-q">How did it happen?</div>' + pgOpts(PG_MECH, i, "mechanism", x.mechanism, "pg-mech") +
+        '<textarea class="ci-note" placeholder="e.g. landed on someone\'s foot on a rebound" oninput="pgSet(' + i + ',\'how\',this.value,true)">' + pgEsc(x.how) + '</textarea></div>' +
+      '<div class="ci-row" id="pg-' + i + '-lim"><div class="ci-q">What can\'t you do, or does it hurt to do?</div>' +
+        '<div class="ci-hint">Tap all that apply</div>' + pgChips(PG_LIMITS, i, "lim", x.lim) +
+        '<textarea class="ci-note" placeholder="Anything else (optional)" oninput="pgSet(' + i + ',\'limText\',this.value,true)">' + pgEsc(x.limText) + '</textarea></div>' +
+      '<div class="ci-row" id="pg-' + i + '-sym"><div class="ci-q">Symptoms</div>' +
+        '<div class="ci-hint">Tap all that apply</div>' + pgChips(PG_SYMPTOMS, i, "sym", x.sym) +
+        '<textarea class="ci-note" placeholder="Anything else (optional)" oninput="pgSet(' + i + ',\'symText\',this.value,true)">' + pgEsc(x.symText) + '</textarea></div>' +
+    '</div>';
+  }).join("") +
+  (PGI.length < 6 ? '<button type="button" class="pg-add" onclick="pgAdd()">+ Add another injury</button>' : '');
+}
+
+/* quiet = typing/select: store it without redrawing (keeps the keyboard up) */
+function pgSet(i, field, v, quiet){
+  if(!PGI[i]) return;
+  PGI[i][field] = v;
+  pgClearMsg();
+  if(!quiet) pgRenderInjuries();
+  else { var row = document.getElementById("pg-" + i + "-" + field); if(row) row.classList.remove("pg-missing"); }
+}
+function pgToggle(i, field, v){
+  var x = PGI[i]; if(!x) return;
+  var arr = x[field], at = arr.indexOf(v), none = PG_LIMITS[0];
+  if(at >= 0) arr.splice(at, 1);
+  else{
+    /* "Nothing — can do everything" can't sit alongside a limitation */
+    if(field === "lim" && v === none) arr.length = 0;
+    else if(field === "lim"){ var n = arr.indexOf(none); if(n >= 0) arr.splice(n, 1); }
+    arr.push(v);
+  }
+  pgRenderInjuries();
+}
+function pgAdd(){ PGI.push(pgNew()); pgRenderInjuries();
+  var el = document.getElementById("pg-inj-" + (PGI.length-1)); if(el && el.scrollIntoView) el.scrollIntoView({behavior:"smooth", block:"start"}); }
+function pgRemove(i){ PGI.splice(i, 1); pgRenderInjuries(); }
+
+/* first unanswered required bit -> {text, el}, else null */
+function pgFirstGap(){
+  var need = [["area","Where is injury"],["side","Which side is injury"],["severity","How bad is injury"],["mechanism","How did injury"]];
+  for(var i = 0; i < PGI.length; i++){
+    for(var j = 0; j < need.length; j++){
+      if(!PGI[i][need[j][0]]){
+        var el = document.getElementById("pg-" + i + "-" + need[j][0]);
+        if(el) el.classList.add("pg-missing");
+        var label = PGI.length > 1 ? " " + (i+1) : "";
+        var q = { area:"Where is the injury"+label+"?", side:"Which side is the injury"+label+" on?",
+                  severity:"How bad is the injury"+label+"?", mechanism:"How did the injury"+label+" happen?" }[need[j][0]];
+        return { text: "Still to answer: " + q, el: el };
+      }
+    }
+  }
+  return null;
+}
+
+function pgPayload(){
+  return PGI.map(function(x){
+    var lim = x.lim.slice(), sym = x.sym.slice();
+    if(String(x.limText).trim()) lim.push(String(x.limText).trim());
+    if(String(x.symText).trim()) sym.push(String(x.symText).trim());
+    return { area:x.area, side:x.side, severity:x.severity, mechanism:x.mechanism,
+             how:String(x.how).trim(), limitations:lim.join(", "), symptoms:sym.join(", ") };
+  });
 }
 
 /* ============================================================
@@ -2441,7 +2683,7 @@ function renderCheckInState(){
     btn.classList.remove("due");
     if(note) note.textContent = "Checked in today";
   }else{
-    btn.textContent = "Check in";
+    btn.textContent = (PG.ready && postGameInfo()) ? "Post-game check-in" : "Check in";
     btn.classList.add("due");
     if(note) note.textContent = "Not checked in yet today";
   }
@@ -2914,17 +3156,36 @@ loadPortal();
 <div class="ci-overlay" id="ci-overlay" onclick="if(event.target===this)closeCheckIn()">
   <div class="ci-sheet">
     <div class="ci-head">
-      <div><div class="ci-title">Daily check-in</div></div>
+      <div><div class="pg-tag" id="pg-tag" style="display:none">Day after the game</div><div class="ci-title" id="ci-title">Daily check-in</div></div>
       <button class="ci-x" onclick="closeCheckIn()">&times;</button>
     </div>
     <div class="ci-sub" id="ci-for"></div>
 
+    <div id="ci-daily">
     <div class="ci-row"><div class="ci-q">Sleep quality</div><div class="ci-hint">How well did you sleep?</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="sleep_quality" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="sleep_quality" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="sleep_quality" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="sleep_quality" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="sleep_quality" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Terrible</span><span>5 · Excellent</span></div></div>
     <div class="ci-row"><div class="ci-q">Sleep duration</div><div class="ci-hint">Roughly how long?</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="sleep_duration" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="sleep_duration" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="sleep_duration" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="sleep_duration" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="sleep_duration" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Under 5h</span><span>5 · 8h +</span></div></div>
     <div class="ci-row"><div class="ci-q">Muscle soreness</div><div class="ci-hint">5 means no soreness at all</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="soreness" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="soreness" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="soreness" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="soreness" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="soreness" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Very sore</span><span>5 · No soreness</span></div></div>
     <div class="ci-row"><div class="ci-q">Mood</div><div class="ci-hint">How are you feeling in yourself?</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="mood" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="mood" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="mood" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="mood" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="mood" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Very low</span><span>5 · Great</span></div></div>
     <div class="ci-row"><div class="ci-q">Stress</div><div class="ci-hint">5 means relaxed and clear</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="stress" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="stress" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="stress" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="stress" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="stress" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Very high</span><span>5 · Relaxed</span></div></div>
     <div class="ci-row"><div class="ci-q">Energy</div><div class="ci-hint">How much is in the tank?</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="energy" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="energy" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="energy" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="energy" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="energy" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Empty</span><span>5 · Full</span></div></div>
+    </div>
+
+    <!-- post-game check-in: shown instead of the six daily questions the day after a game -->
+    <div id="ci-post" style="display:none">
+    <div class="ci-row"><div class="ci-q">Muscle soreness</div><div class="ci-hint">How sore is your body after the game? 5 means no soreness at all</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="pg_soreness" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="pg_soreness" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="pg_soreness" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="pg_soreness" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="pg_soreness" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Very sore</span><span>5 · No soreness</span></div></div>
+    <div class="ci-row"><div class="ci-q">Tiredness &amp; sleep</div><div class="ci-hint">How rested do you feel after last night?</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="pg_tiredness" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="pg_tiredness" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="pg_tiredness" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="pg_tiredness" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="pg_tiredness" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Exhausted, slept badly</span><span>5 · Fully rested</span></div></div>
+    <div class="ci-row"><div class="ci-q">Mood</div><div class="ci-hint">How are you feeling in yourself?</div><div class="ci-opts"><button type="button" class="ci-opt" data-k="pg_mood" data-v="1" onclick="pick(this)">1</button><button type="button" class="ci-opt" data-k="pg_mood" data-v="2" onclick="pick(this)">2</button><button type="button" class="ci-opt" data-k="pg_mood" data-v="3" onclick="pick(this)">3</button><button type="button" class="ci-opt" data-k="pg_mood" data-v="4" onclick="pick(this)">4</button><button type="button" class="ci-opt" data-k="pg_mood" data-v="5" onclick="pick(this)">5</button></div><div class="ci-ends"><span>1 · Very low</span><span>5 · Great</span></div></div>
+
+    <div class="ci-row">
+      <div class="ci-q">Any injuries or pain from the game?</div>
+      <div class="ci-hint">Anything new, or something that got worse</div>
+      <div class="ci-toggle">
+        <button type="button" class="ci-opt" data-k="pg_injury" data-v="No"  onclick="pick(this)">No</button>
+        <button type="button" class="ci-opt" data-k="pg_injury" data-v="Yes" onclick="pick(this)">Yes</button>
+      </div>
+      <div id="pg-injuries"></div>
+    </div>
+    </div>
 
     <div class="ci-row">
       <div class="ci-q">Treatment today?</div>
