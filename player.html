@@ -311,6 +311,23 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
 .pg-add:hover{border-color:var(--green);color:var(--offwhite)}
 .pg-missing{border-color:var(--red)!important}
 
+/* ---------- post-practice check-in (Nov 2026) ---------- */
+.pp-card{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--border);
+  border-radius:14px;padding:14px 16px;margin-top:18px}
+.pp-card[hidden]{display:none}
+.pp-card.due{border-color:rgba(0,131,72,.55);box-shadow:0 0 0 1px rgba(0,131,72,.25)}
+.pp-text{flex:1;min-width:0}
+.pp-title{font-family:"Space Grotesk",sans-serif;font-size:14px;font-weight:700;margin-bottom:3px}
+.pp-sub{font-size:12px;color:var(--offwhite-mid);line-height:1.45}
+.pp-rpe{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.pp-rpe .ci-opt{padding:11px 0;font-size:15px}
+.pp-rpe .pp-dnt{grid-column:span 1;font-size:10.5px;line-height:1.15;padding:5px 2px}
+.pp-word{font-size:12px;color:var(--offwhite-mid);margin-top:7px;min-height:16px}
+.pp-word b{color:var(--offwhite)}
+.ci-heads{font-size:11.5px;color:var(--offwhite-mid);background:rgba(0,131,72,.1);border:1px solid rgba(0,131,72,.3);
+  border-radius:8px;padding:8px 10px;margin-top:8px;line-height:1.45}
+@media(max-width:560px){.pp-card{flex-direction:column;align-items:stretch}}
+
 
 /* History row */
 .w-history{padding:10px 18px;display:flex;align-items:center;gap:14px}
@@ -654,6 +671,8 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
     <div class="tab-panel" id="tab-home">
       <!-- NOTIFICATIONS (filled in by initPush; hidden until both the sender and the endpoint are live) -->
       <div class="push-card" id="push-card" style="display:none"></div>
+      <!-- POST-PRACTICE CHECK-IN: shown from the end of a practice until midnight -->
+      <div class="pp-card" id="pp-card" hidden></div>
       <!-- WELLNESS -->
       <div class="section">
         <div class="section-header"><div class="section-title">Daily Wellness</div><div class="section-note" id="w-submitted"></div><button class="ci-open" id="ci-open" onclick="openCheckIn()">Check in</button></div>
@@ -1141,6 +1160,7 @@ async function loadPortal(){
     loadShootingMedals(player);
     loadTreatmentBookings();
     loadPostGameReady();
+    loadPracticeState();
   }catch(e){
     console.error("player tab fetch failed:",player.tab,e);
     showError("Could not load data for "+player.name+". Check that a tab named \u201c"+player.tab+"\u201d exists in the Google Sheet.");
@@ -1296,6 +1316,12 @@ async function openCheckIn(){
     (g ? " · after " + g.title : "");
   document.getElementById("ci-overlay").classList.add("show");
   document.body.style.overflow = "hidden";
+  var heads = document.getElementById("ci-heads"), y = PP.yesterday;
+  if(heads){
+    heads.hidden = !(y && y.treatment === "Yes");
+    if(!heads.hidden) heads.textContent = "You already asked for treatment after yesterday's practice" +
+      (y.treatment_for ? " (" + y.treatment_for + ")" : "") + ". No need to ask again unless something's changed.";
+  }
   /* fresh list of taken slots every time the sheet opens */
   renderTrtSlots();
   loadTreatmentBookings().then(renderTrtSlots);
@@ -1331,6 +1357,7 @@ async function submitCheckIn(){
       return;
     }
   }
+  if(CI_MODE === "post") CI.treatment = "No";
   var wantsTrt = CI.treatment === "Yes";
   if(wantsTrt && TRT.ready){
     var open = trtOpenSlots();
@@ -1454,12 +1481,22 @@ function postGameInfo(){
   return { title: String(g[g.length-1].title||"").trim() || "the game" };
 }
 
-/* is PostGame.gs live? asked once, and only the day after a game */
+/* What the endpoint accepts (its health check), asked once per page
+   load and only on a day that needs it. The post-game and post-practice
+   check-ins only appear once their saver is live. */
+var ACCEPTS = null;
+function loadAccepts(){
+  if(ACCEPTS) return ACCEPTS;
+  if(CHECKIN_ENDPOINT.indexOf("http") !== 0) return (ACCEPTS = Promise.resolve([]));
+  ACCEPTS = fetch(CHECKIN_ENDPOINT + "?t=" + Date.now()).then(function(r){ return r.json(); })
+    .then(function(out){ return (out && out.accepts) || []; })
+    .catch(function(e){ console.warn("endpoint health check failed:", e); return []; });
+  return ACCEPTS;
+}
+/* is PostGame.gs live? asked only the day after a game */
 function loadPostGameReady(){
-  if(PG.loading || !postGameInfo() || CHECKIN_ENDPOINT.indexOf("http") !== 0) return PG.loading;
-  PG.loading = fetch(CHECKIN_ENDPOINT + "?t=" + Date.now()).then(function(r){ return r.json(); })
-    .then(function(out){ PG.ready = !!(out && out.accepts && out.accepts.indexOf("post_game") >= 0); })
-    .catch(function(e){ console.warn("post-game check-in unavailable:", e); })
+  if(PG.loading || !postGameInfo()) return PG.loading;
+  PG.loading = loadAccepts().then(function(a){ PG.ready = a.indexOf("post_game") >= 0; })
     .then(function(){ renderCheckInState(); });
   return PG.loading;
 }
@@ -1471,6 +1508,8 @@ function setCheckInMode(mode){
   document.getElementById("ci-post").style.display  = post ? "" : "none";
   document.getElementById("pg-tag").style.display   = post ? "" : "none";
   document.getElementById("ci-title").textContent   = post ? "Post-game check-in" : "Daily check-in";
+  /* post-game: players just report — the physio follows up on injuries */
+  document.getElementById("ci-trt-row").style.display = post ? "none" : "";
   document.getElementById("ci-note").placeholder = post
     ? "Rolled my ankle late in the 4th, felt fine after strapping..."
     : "Tight left calf, slept badly before the flight...";
@@ -1580,6 +1619,184 @@ function pgPayload(){
 }
 
 /* ============================================================
+   POST-PRACTICE CHECK-IN (Nov 2026)
+   From the end of a practice (player-visible Master Schedule) until
+   midnight, a card on Home asks for session RPE (0-10, CR-10) and
+   whether they need treatment before the next session — a heads-up
+   for the physio, no time slots. A push ~30 min after practice
+   (PostPractice.gs) opens the portal with ?practice=1.
+
+   Posts type:"post_practice". The endpoint takes the practice's date,
+   start and length from the schedule itself and writes PRACTICE LOG
+   plus the player's LOAD LOG row (Training Load / ACWR). Updating
+   replaces both; "Didn't train" sends no RPE and removes the row.
+   Hidden until the endpoint lists "post_practice" (PP.ready).
+   ============================================================ */
+var PP = { ready:false, loading:null, today:null, yesterday:null };
+var PPA = {};   /* answers: rpe_<start> -> "0".."10" | "dnt", pp_trt -> "Yes"/"No" */
+var PRACTICE_TAB = "PRACTICE LOG";
+var PRACTICE_COLS = ["timestamp","date","slug","name","session","start_time","duration_min","rpe","treatment","treatment_for"];
+var RPE_WORDS = ["Rest","Very, very easy","Easy","Moderate","Somewhat hard","Hard","Hard","Very hard","Very hard","Very, very hard","Maximal"];
+
+/* today's practices that have ended: [{start, end, title}] */
+function ppEnded(){
+  if(!SCHEDULE) return [];
+  var now = trtNowMin(), seen = {};
+  return SCHEDULE.filter(function(e){
+    if(e.iso !== todayISO() || !/practice/i.test(e.cat)) return false;
+    var s = trtMin(e.start), en = trtMin(e.end);
+    if(s === null || en === null || en <= s || now < en) return false;
+    var k = trtHHMM(s); if(seen[k]) return false; seen[k] = true;
+    return true;
+  }).map(function(e){ return { start:trtHHMM(trtMin(e.start)), end:trtHHMM(trtMin(e.end)), title:String(e.title||"Practice").trim() }; })
+    .sort(function(a,b){ return a.start.localeCompare(b.start); });
+}
+
+/* this player's latest PRACTICE LOG answer for a day -> {entries:{start:rpe|""}, treatment, treatment_for} */
+async function loadPracticeLog(){
+  try{
+    var res = await fetch(tabURL(PRACTICE_TAB));
+    if(!res.ok) return;
+    var rows = parseCSV(await res.text()).filter(function(r){ return r.some(function(c){ return c!==""; }); });
+    if(rows.length < 2) return;
+    var head = rows[0].map(function(h){ return h.toLowerCase().replace(/[^a-z_]/g,""); });
+    if(head.indexOf("slug") < 0 && rows[0].indexOf("timestamp") < 0 && head.indexOf("session") < 0) return;  /* tab not there yet: gviz sent another sheet */
+    var at = function(n){ var i = head.indexOf(n); return i >= 0 ? i : PRACTICE_COLS.indexOf(n); };
+    var me = currentSlug(), today = todayISO(), yday = addDaysISO(today, -1), by = {};
+    rows.slice(1).forEach(function(r){
+      var g = function(n){ return String(r[at(n)] == null ? "" : r[at(n)]).trim(); };
+      if(g("slug").toLowerCase() !== me) return;
+      var d = g("date").slice(0,10); if(d !== today && d !== yday) return;
+      var ts = g("timestamp"), cur = by[d];
+      if(!cur || ts > cur.ts) cur = by[d] = { ts:ts, entries:{}, treatment:g("treatment"), treatment_for:g("treatment_for") };
+      if(ts !== cur.ts) return;
+      var st = (/(\d{1,2})[:.](\d{2})/.exec(g("start_time")) || []);
+      if(st.length) cur.entries[(st[1].length<2?"0":"")+st[1]+":"+st[2]] = g("rpe");
+    });
+    PP.today = by[today] || null;
+    PP.yesterday = by[yday] || null;
+  }catch(e){ console.warn("PRACTICE LOG not readable yet (normal before the first post-practice check-in):", e); }
+}
+
+function loadPracticeState(){
+  if(PP.loading) return PP.loading;
+  PP.loading = Promise.all([
+    loadAccepts().then(function(a){ PP.ready = a.indexOf("post_practice") >= 0; }),
+    loadPracticeLog()
+  ]).then(renderPracticeCard);
+  return PP.loading;
+}
+
+function renderPracticeCard(){
+  var c = document.getElementById("pp-card");
+  if(!c) return;
+  var ended = ppEnded();
+  if(!PP.ready || !ended.length){ c.hidden = true; return; }
+  var mine = (PP.today && PP.today.entries) || {};
+  var todo = ended.filter(function(p){ return !(p.start in mine); });
+  var names = ended.map(function(p){ return p.title + " · " + to12h(p.start); }).join(", ");
+  var sub, btn;
+  if(todo.length){
+    sub = "How hard was " + (ended.length > 1 ? "today's practice" : names) + "? Log your RPE and flag any treatment for tomorrow.";
+    btn = "Check in";
+  }else{
+    var bits = ended.map(function(p){ var v = mine[p.start]; return v === "" ? "didn't train" : "RPE " + v; });
+    sub = "Done · " + bits.join(", ") + (PP.today.treatment === "Yes" ? " · treatment requested" : "");
+    btn = "Update";
+  }
+  c.className = "pp-card" + (todo.length ? " due" : "");
+  c.innerHTML = '<div class="pp-text"><div class="pp-title">Post-practice check-in</div><div class="pp-sub">' + pgEsc(sub) + '</div></div>' +
+                '<div class="push-actions"><button type="button" class="ci-open' + (todo.length ? ' due' : '') + '" onclick="openPractice()">' + btn + '</button></div>';
+  c.hidden = false;
+}
+
+function openPractice(){
+  var ended = ppEnded();
+  if(!PP.ready || !ended.length) return;
+  var prev = PP.today || { entries:{} };
+  PPA = {};
+  ended.forEach(function(p){ if(p.start in prev.entries) PPA["rpe_" + p.start] = prev.entries[p.start] === "" ? "dnt" : String(prev.entries[p.start]); });
+  if(PP.today) PPA.pp_trt = PP.today.treatment === "Yes" ? "Yes" : "No";
+  document.getElementById("pp-for").textContent = (window.PLAYER_NAME||"") + " · " +
+    new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
+  document.getElementById("pp-sessions").innerHTML = ended.map(function(p){
+    var k = "rpe_" + p.start, btns = "";
+    for(var n = 0; n <= 10; n++) btns += '<button type="button" class="ci-opt" data-k="' + k + '" data-v="' + n + '" onclick="ppPick(this)">' + n + '</button>';
+    btns += '<button type="button" class="ci-opt pp-dnt" data-k="' + k + '" data-v="dnt" onclick="ppPick(this)">Didn\'t train</button>';
+    return '<div class="ci-row"><div class="ci-q">How hard was ' + pgEsc(ended.length > 1 ? p.title + " (" + to12h(p.start) + ")" : "practice") + '?</div>' +
+           '<div class="ci-hint">Your session RPE: the whole session, not just the hardest drill</div>' +
+           '<div class="pp-rpe">' + btns + '</div><div class="ci-ends"><span>0 · Rest</span><span>10 · Maximal</span></div>' +
+           '<div class="pp-word" id="pp-word-' + p.start.replace(":","") + '"></div></div>';
+  }).join("");
+  document.getElementById("pp-for-what").value = (PP.today && PP.today.treatment === "Yes") ? (PP.today.treatment_for || "") : "";
+  ppSync();
+  document.getElementById("pp-msg").textContent = "";
+  document.getElementById("pp-overlay").classList.add("show");
+  document.body.style.overflow = "hidden";
+}
+function closePractice(){
+  document.getElementById("pp-overlay").classList.remove("show");
+  document.body.style.overflow = "";
+}
+function ppPick(btn){
+  PPA[btn.getAttribute("data-k")] = btn.getAttribute("data-v");
+  ppSync();
+  var m = document.getElementById("pp-msg"); if(m.className.indexOf("bad") >= 0){ m.textContent = ""; m.className = "ci-msg"; }
+}
+/* reflect PPA in the buttons, the RPE words and the "what for" box */
+function ppSync(){
+  var ov = document.getElementById("pp-overlay");
+  [].forEach.call(ov.querySelectorAll("[data-k]"), function(b){
+    b.classList.toggle("sel", PPA[b.getAttribute("data-k")] === b.getAttribute("data-v"));
+  });
+  Object.keys(PPA).forEach(function(k){
+    if(k.indexOf("rpe_") !== 0) return;
+    var w = document.getElementById("pp-word-" + k.slice(4).replace(":",""));
+    if(w) w.innerHTML = PPA[k] === "dnt" ? "Didn't take part — nothing goes into your training load"
+                                         : "<b>" + PPA[k] + "</b> · " + RPE_WORDS[+PPA[k]];
+  });
+  document.getElementById("pp-for-what").style.display = PPA.pp_trt === "Yes" ? "" : "none";
+}
+
+async function submitPractice(){
+  var msg = document.getElementById("pp-msg"), btn = document.getElementById("pp-submit");
+  var ended = ppEnded();
+  var missing = ended.filter(function(p){ return !PPA["rpe_" + p.start]; }).length + (PPA.pp_trt ? 0 : 1);
+  if(missing){
+    msg.className = "ci-msg bad";
+    msg.textContent = "Still to answer: " + missing + " question" + (missing > 1 ? "s" : "");
+    return;
+  }
+  btn.disabled = true; btn.textContent = "Saving...";
+  var payload = {
+    type: "post_practice", slug: currentSlug(),
+    entries: ended.map(function(p){ var v = PPA["rpe_" + p.start]; return { start_time:p.start, rpe: v === "dnt" ? null : +v }; }),
+    treatment: PPA.pp_trt,
+    treatment_for: PPA.pp_trt === "Yes" ? document.getElementById("pp-for-what").value : ""
+  };
+  try{
+    var res = await fetch(CHECKIN_ENDPOINT, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+                                              body: JSON.stringify(payload), redirect:"follow" });
+    var out = await res.json();
+    if(!out.ok) throw new Error(out.error || "save failed");
+    var entries = {};
+    payload.entries.forEach(function(e){ entries[e.start_time] = e.rpe === null ? "" : String(e.rpe); });
+    PP.today = { ts:"", entries:entries, treatment:payload.treatment, treatment_for:payload.treatment_for };
+    msg.className = "ci-msg ok"; msg.textContent = "Saved. Thanks!";
+    btn.textContent = "Saved";
+    setTimeout(function(){ closePractice(); btn.disabled = false; btn.textContent = "Submit"; msg.textContent = ""; renderPracticeCard(); }, 900);
+  }catch(err){
+    console.error("post-practice check-in failed", err);
+    btn.disabled = false; btn.textContent = "Submit";
+    msg.className = "ci-msg bad";
+    msg.textContent = /hasn't started|no practice/.test(String(err.message)) ? "That practice isn't on today's schedule any more — refresh the page."
+                                                                            : "Could not save — check your signal and try again.";
+  }
+}
+/* the card appears by itself when practice ends, if the page is open */
+setInterval(function(){ if(PP.ready) renderPracticeCard(); }, 60000);
+
+/* ============================================================
    TREATMENT BOOKING (Oct 2026)
    Ticking "Treatment: Yes" asks for a time to be seen. Slots come
    from today's practice in the Master Schedule: the last one is
@@ -1594,6 +1811,7 @@ function pgPayload(){
    answers ?treatment_bookings, TRT.ready stays false and the check-in
    behaves exactly as it did before (plain Yes/No).
    ============================================================ */
+const TRT_BOOKING    = false;   /* slot booking off (Nov 2026); true brings it back */
 const TRT_SLOT_COUNT = 4;
 const TRT_SLOT_GAP   = 10;
 const TRT_LOCK_MIN   = 15;
@@ -1645,6 +1863,9 @@ function trtOpenSlots(){
 }
 
 async function loadTreatmentBookings(){
+  /* Nov 2026: no time slots — treatment is a heads-up and the physio
+     follows up. TRT.ready stays false, so the check-in is plain Yes/No. */
+  if(!TRT_BOOKING) return;
   if(CHECKIN_ENDPOINT.indexOf("http") !== 0) return;
   try{
     var res = await fetch(CHECKIN_ENDPOINT + "?treatment_bookings=" +
@@ -3141,8 +3362,9 @@ function portalReady(){
     if(q.get("session")){ SX.want = q.get("session");
       if(SX.ok && sxSession(SX.want)){ sxPick(SX.want); SX.want = ""; } }
     if(q.get("checkin") === "1" && !LOG_ENTRIES.some(function(e){ return e.date === todayISO(); })) openCheckIn();
-    if(tab || q.has("checkin") || hadSession){
-      q.delete("tab"); q.delete("checkin"); q.delete("session");
+    if(q.get("practice") === "1") loadPracticeState().then(function(){ if(PP.ready && ppEnded().length) openPractice(); });
+    if(tab || q.has("checkin") || hadSession || q.has("practice")){
+      q.delete("tab"); q.delete("checkin"); q.delete("session"); q.delete("practice");
       var rest = q.toString();
       history.replaceState(null, "", location.pathname + (rest ? "?" + rest : ""));
     }
@@ -3187,9 +3409,10 @@ loadPortal();
     </div>
     </div>
 
-    <div class="ci-row">
+    <div class="ci-row" id="ci-trt-row">
       <div class="ci-q">Treatment today?</div>
-      <div class="ci-hint">Physio, rehab or medical attention</div>
+      <div class="ci-hint">A heads-up for the physio, who will follow up with you. Ideally flag it after practice the day before.</div>
+      <div class="ci-heads" id="ci-heads" hidden></div>
       <div class="ci-toggle">
         <button type="button" class="ci-opt" data-k="treatment" data-v="No"  onclick="pick(this)">No</button>
         <button type="button" class="ci-opt" data-k="treatment" data-v="Yes" onclick="pick(this)">Yes</button>
@@ -3205,6 +3428,28 @@ loadPortal();
 
     <button class="ci-submit" id="ci-submit" onclick="submitCheckIn()">Submit check-in</button>
     <div class="ci-msg" id="ci-msg"></div>
+  </div>
+</div>
+
+<div class="ci-overlay" id="pp-overlay" onclick="if(event.target===this)closePractice()">
+  <div class="ci-sheet">
+    <div class="ci-head">
+      <div><div class="ci-title">Post-practice check-in</div></div>
+      <button class="ci-x" onclick="closePractice()">&times;</button>
+    </div>
+    <div class="ci-sub" id="pp-for"></div>
+    <div id="pp-sessions"></div>
+    <div class="ci-row">
+      <div class="ci-q">Need treatment before the next session?</div>
+      <div class="ci-hint">A heads-up for the physio, who will follow up with you</div>
+      <div class="ci-toggle">
+        <button type="button" class="ci-opt" data-k="pp_trt" data-v="No"  onclick="ppPick(this)">No</button>
+        <button type="button" class="ci-opt" data-k="pp_trt" data-v="Yes" onclick="ppPick(this)">Yes</button>
+      </div>
+      <textarea class="ci-note" id="pp-for-what" style="display:none;margin-top:10px" placeholder="What for? e.g. tight left calf, ankle strapping, rehab on my knee"></textarea>
+    </div>
+    <button class="ci-submit" id="pp-submit" onclick="submitPractice()">Submit</button>
+    <div class="ci-msg" id="pp-msg"></div>
   </div>
 </div>
 
