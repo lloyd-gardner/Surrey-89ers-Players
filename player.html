@@ -328,6 +328,56 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
   border-radius:8px;padding:8px 10px;margin-top:8px;line-height:1.45}
 @media(max-width:560px){.pp-card{flex-direction:column;align-items:stretch}}
 
+/* ---------- weekly meals — Organisation tab (Dec 2026) ---------- */
+.tab-bar{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tab-bar::-webkit-scrollbar{display:none}
+.tab-btn{flex:none;position:relative}
+.tab-btn[hidden]{display:none}
+.tab-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-left:6px;vertical-align:1px;
+  box-shadow:0 0 0 0 rgba(0,131,72,.6);animation:ciPulse 2.4s ease-in-out infinite}
+@media(max-width:560px){.tab-bar{padding-left:18px;padding-right:18px}.tab-btn{margin-right:12px}}
+@media(max-width:700px){.tab-bar{-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}}
+.ml-card{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+.ml-head{padding:16px 18px 14px;border-bottom:1px solid var(--border-soft)}
+.ml-week{font-family:"Space Grotesk",sans-serif;font-size:16px;font-weight:700}
+.ml-when{font-size:12px;color:var(--offwhite-mid);margin-top:3px}
+.ml-when b{color:var(--offwhite)}
+.ml-when.closed b{color:var(--muted)}
+.ml-note{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.45}
+.ml-empty{padding:22px 18px;font-size:13px;color:var(--offwhite-mid);line-height:1.5}
+.ml-day{border-bottom:1px solid var(--border-soft)}
+.ml-day:last-of-type{border-bottom:0}
+.ml-dayhead{display:flex;align-items:center;gap:12px;width:100%;background:none;border:0;color:var(--offwhite);
+  padding:13px 18px;font:inherit;text-align:left;cursor:pointer}
+.ml-dayhead:disabled{cursor:default}
+.ml-dayname{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:13.5px;width:92px;flex:none}
+.ml-dayname small{display:block;font-family:"Inter",sans-serif;font-weight:500;font-size:10.5px;color:var(--muted);margin-top:1px}
+.ml-pick{flex:1;min-width:0;font-size:13px;color:var(--offwhite)}
+.ml-pick.none{color:var(--muted)}
+.ml-chev{flex:none;width:16px;height:16px;stroke:var(--muted);fill:none;stroke-width:2;transition:transform .15s}
+.ml-day.open .ml-chev{transform:rotate(180deg)}
+.ml-opts{display:none;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:7px;padding:2px 18px 16px}
+.ml-day.open .ml-opts{display:grid}
+.ml-opt{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card2);
+  border:1px solid var(--border);border-radius:9px;padding:11px 12px;color:var(--offwhite);font:inherit;
+  font-size:13px;text-align:left;cursor:pointer;transition:.12s}
+.ml-opt:hover{border-color:var(--green)}
+.ml-opt.sel{background:var(--green);border-color:var(--green);color:#fff}
+.ml-tag{flex:none;font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;border-radius:4px;padding:3px 6px}
+.ml-tag.frozen{color:#9fdcfb;background:rgba(96,200,250,.12);border:1px solid rgba(96,200,250,.3)}
+.ml-tag.fresh{color:#7fd3a6;background:rgba(0,131,72,.14);border:1px solid rgba(0,131,72,.4)}
+.ml-opt.sel .ml-tag{color:#fff;background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.35)}
+.ml-pick .ml-tag{margin-left:8px;vertical-align:1px}
+.ml-foot{padding:14px 18px 16px;border-top:1px solid var(--border-soft)}
+.ml-foot .ci-submit{margin-top:0}
+.ml-done{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--green);font-weight:600}
+.ml-actions{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ml-by{font-size:11px;color:var(--muted)}
+.ml-change{background:none;border:1px solid var(--border);color:var(--offwhite-mid);border-radius:8px;padding:8px 14px;
+  font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.ml-change:hover{border-color:var(--green);color:var(--offwhite)}
+@media(max-width:560px){.ml-opts{grid-template-columns:1fr}.ml-dayname{width:84px}}
+
 
 /* History row */
 .w-history{padding:10px 18px;display:flex;align-items:center;gap:14px}
@@ -665,6 +715,7 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
     <button class="tab-btn active" data-tab="home" onclick="switchTab('home')">Home</button>
     <button class="tab-btn" data-tab="dev" onclick="switchTab('dev')">Basketball Development</button>
     <button class="tab-btn" data-tab="strength" onclick="switchTab('strength')">Strength &amp; Conditioning</button>
+    <button class="tab-btn" data-tab="org" onclick="switchTab('org')" hidden>Organisation</button>
   </div>
 
   <div class="content">
@@ -673,6 +724,8 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
       <div class="push-card" id="push-card" style="display:none"></div>
       <!-- POST-PRACTICE CHECK-IN: shown from the end of a practice until midnight -->
       <div class="pp-card" id="pp-card" hidden></div>
+      <!-- WEEKLY MEALS nudge: shown while the week's menu is open and this player hasn't picked -->
+      <div class="pp-card due" id="ml-due" hidden></div>
       <!-- WELLNESS -->
       <div class="section">
         <div class="section-header"><div class="section-title">Daily Wellness</div><div class="section-note" id="w-submitted"></div><button class="ci-open" id="ci-open" onclick="openCheckIn()">Check in</button></div>
@@ -763,6 +816,13 @@ body{font-family:"Inter",sans-serif;background:#080f0b;color:var(--offwhite);min
         <div class="section-header"><div class="section-title">Your S&amp;C Sessions</div></div>
         <div class="sx-strip" id="sx-strip"></div>
         <div id="sx-main"><div class="sx-empty">Loading your sessions…</div></div>
+      </div>
+    </div>
+    <div class="tab-panel" id="tab-org" style="display:none">
+      <!-- WEEKLY MEALS (Meals.gs on the endpoint; menu on the MEAL MENU tab) -->
+      <div class="section" style="margin-top:0">
+        <div class="section-header"><div class="section-title">Weekly Meals</div><div class="section-note" id="ml-note"></div></div>
+        <div class="ml-card" id="ml-card"><div class="ml-empty">Loading…</div></div>
       </div>
     </div>
   </div>
@@ -890,10 +950,16 @@ function currentSlug(){
    in loadPortal() so switching tabs never re-fetches anything.
    ============================================================ */
 function switchTab(tab){
-  ["home","dev","strength"].forEach(function(t){
+  ["home","dev","strength","org"].forEach(function(t){
     document.getElementById("tab-"+t).style.display = (t===tab?"block":"none");
     document.querySelector('.tab-btn[data-tab="'+t+'"]').classList.toggle("active", t===tab);
   });
+  /* on a phone the tab bar scrolls sideways: bring the chosen tab into view */
+  var bar = document.getElementById("tab-bar"), act = document.querySelector('.tab-btn[data-tab="'+tab+'"]');
+  if(bar && act && bar.scrollWidth > bar.clientWidth){
+    var l = act.offsetLeft - bar.offsetLeft, r = l + act.offsetWidth;
+    if(l < bar.scrollLeft || r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = Math.max(0, r - bar.clientWidth + 24);
+  }
   window.scrollTo({top:0,behavior:"instant"});
 }
 
@@ -3347,6 +3413,180 @@ async function disablePush(){
   showPushCard("ask");
 }
 
+/* ============================================================
+   WEEKLY MEALS — Organisation tab (Dec 2026)
+   The menu (MEAL MENU tab) and picks (MEAL ORDERS tab) are read and
+   written through the endpoint (Meals.gs):
+     GET  ?meals=<slug>          -> { meals:true, menu, mine }
+     POST { type:"meals_pick", slug, week_of, picks:{tue:"…",…} }
+   The Organisation tab stays hidden until the endpoint answers with
+   meals:true, so this page is safe to deploy before Meals.gs.
+   Players can change their picks until the deadline; after it the
+   card is read-only (coaches can still change picks from the hub).
+   ============================================================ */
+var ML = { ready:false, menu:null, mine:null, picks:{}, editing:false, openDay:"", want:false, loadedAt:0, busy:false };
+
+function loadMeals(){
+  if(CHECKIN_ENDPOINT.indexOf("http") !== 0) return Promise.resolve();
+  return fetch(CHECKIN_ENDPOINT + "?meals=" + encodeURIComponent(currentSlug()) + "&t=" + Date.now())
+    .then(function(r){ return r.json(); })
+    .then(function(out){
+      if(!out || !out.ok || out.meals !== true) return;      // Meals.gs not live yet
+      ML.ready = true; ML.loadedAt = Date.now();
+      var weekChanged = !ML.menu || !out.menu || ML.menu.week_of !== out.menu.week_of;
+      ML.menu = out.menu; ML.mine = out.mine;
+      if(weekChanged || !ML.editing){ ML.picks = Object.assign({}, (out.mine && out.mine.picks) || {}); ML.editing = false; ML.openDay = ""; }
+      document.querySelector('.tab-btn[data-tab="org"]').hidden = false;
+      renderMeals();
+      if(ML.want){ ML.want = false; switchTab("org"); }
+    })
+    .catch(function(e){ console.warn("meals unavailable:", e); });
+}
+
+function mlOpenNow(){ return !!(ML.menu && Date.now() < ML.menu.deadline_ms); }
+function mlDue(){ return mlOpenNow() && !ML.mine; }
+function mlMeal(name){ return ((ML.menu && ML.menu.meals) || []).filter(function(m){ return m.name === name; })[0] || null; }
+function mlTag(storage){
+  var s = String(storage || "");
+  if(!s) return "";
+  return '<span class="ml-tag ' + (/frozen/i.test(s) ? "frozen" : /fresh/i.test(s) ? "fresh" : "") + '">' + pgEsc(s) + '</span>';
+}
+function mlRange(){
+  var d = ML.menu.days;
+  return d.length > 1 ? d[0].short + "–" + d[d.length - 1].short : d[0].short;
+}
+function mlClosesText(){
+  /* "9:00 PM today" / "9:00 PM tomorrow" / "Sun 20 Dec, 9:00 PM" */
+  var lab = ML.menu.deadline_label, iso = ML.menu.deadline_iso.slice(0, 10), time = lab.split(", ")[1] || lab;
+  if(iso === todayISO()) return time + " tonight";
+  var t = new Date(); t.setDate(t.getDate() + 1);
+  var tom = t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+  return iso === tom ? time + " tomorrow" : lab;
+}
+
+function renderMeals(){
+  var card = document.getElementById("ml-card"), note = document.getElementById("ml-note");
+  var due = document.getElementById("ml-due"), btn = document.querySelector('.tab-btn[data-tab="org"]');
+  if(!card || !ML.ready) return;
+  var m = ML.menu;
+
+  /* Home nudge + tab dot while picks are due */
+  var isDue = mlDue();
+  btn.innerHTML = "Organisation" + (isDue ? '<span class="tab-dot" aria-label="meals to pick"></span>' : "");
+  if(due){
+    if(isDue){
+      due.innerHTML = '<div class="pp-text"><div class="pp-title">Pick your meals</div><div class="pp-sub">' +
+        pgEsc("Choose your " + mlRange() + " meals by " + mlClosesText() + ".") + '</div></div>' +
+        '<div class="push-actions"><button type="button" class="ci-open due" onclick="mlGo()">Pick meals</button></div>';
+      due.hidden = false;
+    }else{ due.hidden = true; }
+  }
+
+  if(!m){
+    note.textContent = "";
+    card.innerHTML = '<div class="ml-empty">No meals to pick right now. When the week’s menu goes out on Sunday, it will show here and you’ll get a notification.</div>';
+    return;
+  }
+  var open = mlOpenNow(), mine = ML.mine, editing = open && (ML.editing || !mine);
+  note.textContent = open ? "" : "Orders closed";
+
+  var h = '<div class="ml-head"><div class="ml-week">' + pgEsc(m.label) + '</div>' +
+          '<div class="ml-when' + (open ? "" : " closed") + '">' +
+          (open ? 'Pick one meal for each day by <b>' + pgEsc(m.deadline_label) + '</b>' : 'Orders closed <b>' + pgEsc(m.deadline_label) + '</b>') + '</div>' +
+          (m.note ? '<div class="ml-note">' + pgEsc(m.note) + '</div>' : "") + '</div>';
+
+  if(!open && !mine){
+    card.innerHTML = h + '<div class="ml-empty">You didn’t pick meals this week. Speak to a coach if you need one.</div>';
+    return;
+  }
+
+  m.days.forEach(function(d){
+    var pick = editing ? ML.picks[d.key] : (mine && mine.picks[d.key]);
+    var meal = pick ? mlMeal(pick) : null;
+    var storage = meal ? meal.storage : (mine && mine.storage && mine.storage[d.key]) || "";
+    var isOpen = editing && ML.openDay === d.key;
+    h += '<div class="ml-day' + (isOpen ? " open" : "") + '">' +
+         '<button type="button" class="ml-dayhead"' + (editing ? ' onclick="mlToggle(\'' + d.key + '\')"' : " disabled") + ' aria-expanded="' + isOpen + '">' +
+         '<span class="ml-dayname">' + pgEsc(d.name) + '<small>' + pgEsc(d.label.slice(4)) + '</small></span>' +
+         '<span class="ml-pick' + (pick ? "" : " none") + '">' + (pick ? pgEsc(pick) + mlTag(storage) : "Tap to choose") + '</span>' +
+         (editing ? '<svg class="ml-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>' : "") + '</button>';
+    if(editing){
+      h += '<div class="ml-opts">' + m.meals.map(function(x, i){
+        return '<button type="button" class="ml-opt' + (pick === x.name ? " sel" : "") + '" onclick="mlChoose(\'' + d.key + '\',' + i + ')">' +
+               '<span>' + pgEsc(x.name) + '</span>' + mlTag(x.storage) + '</button>';
+      }).join("") + '</div>';
+    }
+    h += '</div>';
+  });
+
+  if(editing){
+    var left = m.days.filter(function(d){ return !ML.picks[d.key]; });
+    h += '<div class="ml-foot"><button type="button" class="ci-submit" id="ml-save" onclick="mlSave()"' + (left.length ? " disabled" : "") + '>' +
+         (mine ? "Save changes" : "Save my meals") + '</button><div class="ci-msg" id="ml-msg">' +
+         (left.length && left.length < m.days.length ? "Still to pick: " + left.map(function(d){ return d.short; }).join(", ") : "") + '</div>' +
+         (mine ? '<div style="text-align:center;margin-top:6px"><button type="button" class="ml-change" onclick="mlCancel()">Cancel</button></div>' : "") + '</div>';
+  }else{
+    h += '<div class="ml-foot"><div class="ml-actions"><div><div class="ml-done">✓ ' + (open ? "Your meals are in" : "Your order") + '</div>' +
+         '<div class="ml-by">' + (mine.by === "coach" ? "Entered by a coach" : "Saved " + pgEsc(mlSaved(mine.saved_at))) + '</div></div>' +
+         (open ? '<button type="button" class="ml-change" onclick="mlEdit()">Change</button>' : "") + '</div></div>';
+  }
+  card.innerHTML = h;
+}
+function mlSaved(ts){
+  var m = String(ts || "").match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/);
+  if(!m) return "";
+  var d = new Date(+m[1], m[2] - 1, +m[3]);
+  return d.toLocaleDateString("en-GB", { weekday:"short", day:"numeric", month:"short" }) + ", " + to12h(m[4] + ":" + m[5]);
+}
+function mlGo(){
+  switchTab("org");
+  if(mlDue() && !ML.openDay){ var first = ML.menu.days.filter(function(d){ return !ML.picks[d.key]; })[0]; if(first){ ML.openDay = first.key; renderMeals(); } }
+}
+function mlToggle(key){ ML.openDay = ML.openDay === key ? "" : key; renderMeals(); }
+function mlChoose(key, i){
+  ML.picks[key] = ML.menu.meals[i].name;
+  /* move on to the next day still to pick, else close the list */
+  var next = ML.menu.days.filter(function(d){ return !ML.picks[d.key]; })[0];
+  ML.openDay = next ? next.key : "";
+  renderMeals();
+}
+function mlEdit(){ ML.editing = true; ML.picks = Object.assign({}, ML.mine.picks); ML.openDay = ""; renderMeals(); }
+function mlCancel(){ ML.editing = false; ML.picks = Object.assign({}, ML.mine.picks); ML.openDay = ""; renderMeals(); }
+
+async function mlSave(){
+  if(ML.busy) return;
+  var btn = document.getElementById("ml-save"), msg = document.getElementById("ml-msg");
+  if(!mlOpenNow()){ msg.className = "ci-msg bad"; msg.textContent = "Orders have closed."; return loadMeals(); }
+  ML.busy = true; btn.disabled = true; btn.textContent = "Saving...";
+  var payload = { type:"meals_pick", slug:currentSlug(), week_of:ML.menu.week_of, picks:ML.picks };
+  try{
+    var res = await fetch(CHECKIN_ENDPOINT, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" },
+                                              body:JSON.stringify(payload), redirect:"follow" });
+    var out = await res.json();
+    if(!out.ok) throw new Error(out.error || "save failed");
+    ML.busy = false;
+    ML.mine = { name:out.name, picks:out.picks, storage:{}, saved_at:out.saved_at, by:"player" };
+    ML.menu.days.forEach(function(d){ var x = mlMeal(out.picks[d.key]); ML.mine.storage[d.key] = x ? x.storage : ""; });
+    ML.editing = false; ML.openDay = "";
+    renderMeals();
+  }catch(err){
+    ML.busy = false;
+    console.error("meal picks failed", err);
+    var e = String(err.message);
+    btn.disabled = false; btn.textContent = ML.mine ? "Save changes" : "Save my meals";
+    msg.className = "ci-msg bad";
+    if(e === "closed"){ msg.textContent = "Orders have closed — speak to a coach."; setTimeout(loadMeals, 1500); }
+    else if(e === "menu_changed" || e === "no_menu"){ msg.textContent = "The menu has changed — loading the new one."; ML.editing = false; setTimeout(loadMeals, 1500); }
+    else if(e === "missing"){ msg.textContent = "Pick a meal for every day first."; }
+    else msg.textContent = "Could not save — check your signal and try again.";
+  }
+}
+/* close at the deadline if the page is open; pick up a new menu when the tab is opened */
+setInterval(function(){ if(ML.ready && !ML.busy) renderMeals(); }, 60000);
+document.addEventListener("visibilitychange", function(){
+  if(document.visibilityState === "visible" && ML.ready && !ML.editing && Date.now() - ML.loadedAt > 60000) loadMeals();
+});
+
 /* Runs after every render; only acts the first time. A notification
    opens the portal with ?checkin=1 (straight into the check-in) or
    ?tab=dev (straight to the videos). */
@@ -3358,17 +3598,19 @@ function portalReady(){
     var q = new URLSearchParams(location.search);
     var tab = q.get("tab");
     if(tab === "dev" || tab === "strength") switchTab(tab);
+    if(q.get("meals") === "1" || tab === "org"){ ML.want = true; if(ML.ready) switchTab("org"); }
     var hadSession = q.has("session");
     if(q.get("session")){ SX.want = q.get("session");
       if(SX.ok && sxSession(SX.want)){ sxPick(SX.want); SX.want = ""; } }
     if(q.get("checkin") === "1" && !LOG_ENTRIES.some(function(e){ return e.date === todayISO(); })) openCheckIn();
     if(q.get("practice") === "1") loadPracticeState().then(function(){ if(PP.ready && ppEnded().length) openPractice(); });
-    if(tab || q.has("checkin") || hadSession || q.has("practice")){
-      q.delete("tab"); q.delete("checkin"); q.delete("session"); q.delete("practice");
+    if(tab || q.has("checkin") || hadSession || q.has("practice") || q.has("meals")){
+      q.delete("tab"); q.delete("checkin"); q.delete("session"); q.delete("practice"); q.delete("meals");
       var rest = q.toString();
       history.replaceState(null, "", location.pathname + (rest ? "?" + rest : ""));
     }
   }catch(e){ console.error(e); }
+  loadMeals();
   initPush();
 }
 
